@@ -56,6 +56,9 @@ input{font:inherit;width:100%;padding:.4em;margin:.5em 0;border-radius:10px;bord
 <script>
 const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
 let W,H,state='menu',items,pops,x,score,hp,time,elapsed,combo,spawn,magnet,level,banner,bannerT,caught,maxCombo,keys={},mute=false,ac;
+let cur=[],pairs=[],evT=0,nextEv=10000,hard=false,haunted=false,hauntT=0,inv=0;
+const EVENTS=['🌪️ พายุเข้า ผลไม้ปลิว','🌑 ไฟดับทั้งสวน','🙃 ตะกร้าเมา ลากกลับด้าน','🍉 ฝนแตงโม','🐜 ตะกร้าหดจิ๋ว','🌋 แผ่นดินไหว','🫥 ผลไม้ล่องหน','🏓 ผลไม้เด้งดึ๋ง','✨ ผลไม้วาร์ป','⚡ เร่งความเร็ว'];
+const isBad=t=>t==='🪨'||t==='💣',active=k=>cur.includes(k)&&evT>0&&evT<12;
 let tx=0,drag=null,bg=null;const cache={};
 let fever=0,shake=0,bits=[];
 const rival=Math.max(0,Math.floor(+new URLSearchParams(location.search).get('beat'))||0);
@@ -86,7 +89,7 @@ function panel(html,label,fn){
 
 function start(){
  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
- items=[];pops=[];x=tx=W/2;drag=null;score=0;hp=3;time=180;elapsed=0;combo=0;maxCombo=0;caught=0;spawn=0;magnet=0;level=1;fever=0;shake=0;bits=[];
+ items=[];pops=[];x=tx=W/2;drag=null;score=0;hp=3;time=180;elapsed=0;combo=0;maxCombo=0;caught=0;spawn=0;magnet=0;level=1;fever=0;shake=0;bits=[];cur=[];evT=0;pairs=[];EVENTS.forEach((a,i)=>{for(let j=i+1;j<EVENTS.length;j++)if(i!==1||j!==6)pairs.push([i,j])});nextEv=10000;hard=false;haunted=false;hauntT=0;inv=0;
  say('ด่าน 1 เริ่มเก็บเลย');resume();
 }
 function resume(){state='play';$('panel').hidden=true}
@@ -102,7 +105,9 @@ function add(){
  else if(r<bad+.085)t='🧲';
  else if(r<bad+.1)t='❤️';
  else t=['🥭','🥭','🥭','🍌','🍉'][Math.random()*5|0];
- items.push({t,x:24+Math.random()*(W-48),y:-30,v:H*(.24+level*.035)*(.85+Math.random()*.3)});
+ if(hard&&t==='🪨'&&Math.random()<.35)t='💣';
+ if(active(3)&&!isBad(t))t='🍉';
+ items.push({t,p:Math.random()*7,x:24+Math.random()*(W-48),y:-30,v:H*(.24+Math.min(level,6)*.035)*(.85+Math.random()*.3)});
 }
 
 function pop(t,px,py){pops.push({t,x:px,y:py,life:1})}
@@ -110,9 +115,9 @@ function pop(t,px,py){pops.push({t,x:px,y:py,life:1})}
 function burst(px,py,c){for(let n=0;n<6&&bits.length<40;n++)bits.push({x:px,y:py,dx:(Math.random()-.5)*260,dy:-Math.random()*220,c,life:.7})}
 
 function take(i){
- burst(i.x,i.y,i.t==='🪨'?'#555':'#ffe14d');
- if(i.t==='🪨'&&fever>0){score+=50;pop('+50 ทุบหิน',i.x,i.y);beep(700);return}
- if(i.t==='🪨'){shake=.35;hp--;combo=0;beep(90,.3,'sawtooth');pop('โอ๊ย!',i.x,i.y);return}
+ burst(i.x,i.y,isBad(i.t)?'#555':'#ffe14d');
+ if(isBad(i.t)&&fever>0){score+=50;pop('+50 ทุบหิน',i.x,i.y);beep(700);return}
+ if(isBad(i.t)){if(inv>0)return;inv=1.5;shake=.35;if(i.t==='💣')hp--;hp--;combo=0;beep(90,.3,'sawtooth');pop('โอ๊ย!',i.x,i.y);return}
  caught++;combo++;maxCombo=Math.max(maxCombo,combo);
  const mul=Math.min(1+(combo/8|0),5);
  let p={'🥭':10,'🍌':10,'🍉':20,'⭐':100}[i.t]||5,msg='';
@@ -126,18 +131,28 @@ function take(i){
 }
 
 function update(dt){
- elapsed+=dt;time-=dt;magnet-=dt;fever-=dt;
+ elapsed+=dt;time-=dt;magnet-=dt;fever-=dt;inv-=dt;
  const L=1+(elapsed/30|0);
  if(L>level){level=L;say('ด่าน '+level+' ผลไม้ตกเร็วขึ้น');beep(880,.4)}
- tx+=((keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0))*W*1.3*dt;
+ evT-=dt;
+ if(score>=nextEv){const n=nextEv/10000-1;cur=n<EVENTS.length?[n]:pairs.splice(Math.random()*pairs.length|0,1)[0]||[0,1,2];evT=14;nextEv+=10000;say(cur.map(k=>EVENTS[k]).join('\n'));beep(220,.8,'sawtooth')}
+ if(hard&&(hauntT-=dt)<=0){hard=false;items=items.filter(i=>i.t!=='💣');hp=Math.min(5,hp+1);say('☀️ ผีหนีไปแล้ว ได้หัวใจคืน')}
+ if(!haunted&&score>=15000){haunted=hard=true;hauntT=30;say('👻 สวนผีสิง! ระวังระเบิด');beep(140,1,'sawtooth')}
+ tx+=((keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0))*(active(2)?-1:1)*W*1.3*dt;
  tx=Math.max(34,Math.min(W-34,tx));
  x=tx;
- if((spawn-=dt)<=0){add();spawn=Math.max(.32,.8-level*.06)}
+ if((spawn-=dt)<=0){add();spawn=Math.max(.42,.8-level*.06)*(hard?.7:haunted?.85:1)*(active(3)?.5:1)}
+ if(active(5))shake=.1;
  const by=H-55;
  items=items.filter(i=>{
-  const prev=i.y;i.y+=i.v*dt;
-  if(magnet>0&&i.t!=='🪨'&&i.y>H*.3)i.x+=(x-i.x)*Math.min(1,dt*4);
-  if(prev<by+20&&i.y>=by-18&&Math.abs(i.x-x)<(i.t==='🪨'?36:48)){take(i);return false}
+  const prev=i.y;i.y+=i.v*dt*Math.min(1.35,(hard?1.2:haunted?1.1:1)*(active(9)?1.3:1));
+  if(active(7)){i.vx=i.vx||(Math.random()<.5?-160:160);i.x+=i.vx*dt;if(i.x<=24||i.x>=W-24)i.vx=(i.x<W/2?160:-160)}
+  if(active(8)&&prev<H*.45&&i.y>=H*.45)i.x=24+Math.random()*(W-48);
+  if(hard)i.x+=Math.sin(elapsed*5+i.p)*60*dt;
+  if(active(0))i.x+=Math.sin(elapsed*1.5)*170*dt;
+  i.x=Math.max(24,Math.min(W-24,i.x));
+  if(magnet>0&&!isBad(i.t)&&i.y>H*.3)i.x+=(x-i.x)*Math.min(1,dt*4);
+  if(prev<by+20&&i.y>=by-18&&Math.abs(i.x-x)<(isBad(i.t)?36:48)*(active(4)?.6:1)){take(i);return false}
   if(i.y>H+30){if('🥭🍌🍉'.includes(i.t))combo=0;return false}
   return true;
  });
@@ -240,15 +255,17 @@ function draw(dt){
  if(fever>0){g.fillStyle='#ff3d8144';g.fillRect(0,0,W,H)}
  if(state==='menu')return;
  g.save();if(shake>0){shake-=dt;g.translate(Math.random()*12-6,Math.random()*12-6)}
- items.forEach(i=>emoji(i.t,i.x,i.y,36));
- emoji('🧺',x,H-50,64);
+ items.forEach(i=>{if(!active(6)||i.y>H*.55)emoji(i.t,i.x,i.y,36)});
+ if(inv<=0||Math.floor(inv*8)%2)emoji('🧺',x,H-50,active(4)?38:64);
+ if(active(1)){const d=g.createRadialGradient(x,H-50,60,x,H-50,H*.5);d.addColorStop(0,'#0000');d.addColorStop(1,'#000f');g.fillStyle=d;g.fillRect(-10,-10,W+20,H+20)}
+ if(hard){g.fillStyle='#3a006633';g.fillRect(0,0,W,H);emoji('👻',W/2+Math.sin(elapsed)*W*.4,H*.5,40)}
  if(magnet>0)emoji('🧲',x+40,H-75,22);
  bits=bits.filter(b=>{if(state==='play'){b.life-=dt;b.x+=b.dx*dt;b.y+=b.dy*dt;b.dy+=600*dt}g.fillStyle=b.c;g.fillRect(b.x,b.y,6,6);return b.life>0});
  g.restore();
  const goal=rival||best;if(goal)text(score>goal?'🔥 แซงแล้ว!':(rival?'แซงเพื่อน':'ทำลายสถิติ')+' อีก '+(goal-score+1),W/2,62,15);
  pops=pops.filter(p=>{if(state==='play'){p.life-=dt;p.y-=40*dt}text(p.t,Math.max(60,Math.min(W-60,p.x)),p.y,18);return p.life>0});
  if(combo>=8)text('คอมโบ '+combo+'  ×'+Math.min(1+(combo/8|0),5),W/2,90,20);
- if(bannerT>0){if(state==='play')bannerT-=dt;text(banner,W/2,H*.35,24)}
+ if(bannerT>0){if(state==='play')bannerT-=dt;banner.split('\n').forEach((t,n)=>text(t,W/2,H*.35+n*34,24))}
  put('sc',score);put('hp','❤️×'+Math.max(0,hp));
  const s=Math.ceil(time);put('tm',(s/60|0)+':'+String(s%60).padStart(2,'0'));
 }
@@ -258,7 +275,7 @@ let last=0;
 function loop(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(state==='play')update(dt);draw(dt);requestAnimationFrame(loop)}
 
 cv.onpointerdown=e=>{if(drag)return;drag={id:e.pointerId,px:e.clientX};cv.setPointerCapture(e.pointerId)};
-cv.onpointermove=e=>{if(!drag||e.pointerId!==drag.id||state!=='play')return;tx=Math.max(34,Math.min(W-34,tx+(e.clientX-drag.px)*1.5*W/cv.clientWidth));x=tx;drag.px=e.clientX};
+cv.onpointermove=e=>{if(!drag||e.pointerId!==drag.id||state!=='play')return;tx=Math.max(34,Math.min(W-34,tx+(e.clientX-drag.px)*(active(2)?-1.5:1.5)*W/cv.clientWidth));x=tx;drag.px=e.clientX};
 cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=e=>{if(drag&&e.pointerId===drag.id)drag=null};
 onkeydown=e=>{keys[e.key]=1;if(e.key==='p'||e.key==='Escape')state==='pause'?resume():pause()};
 onkeyup=e=>keys[e.key]=0;
@@ -268,7 +285,7 @@ $('snd').onclick=()=>{mute=!mute;$('snd').textContent=mute?'🔇':'🔊'};
 
 resize();
 panel(`<h1>สวนมะม่วงยามเย็น</h1><p>วางนิ้วตรงไหนก็ได้แล้วลากเพื่อเลื่อนตะกร้า (คอมกดเมาส์ค้างแล้วลาก หรือกด ← →)</p>
-<ul><li>🥭🍌 10 แต้ม 🍉 20 แต้ม ⭐ 100 แต้ม</li><li>🪨 หลบให้ดี โดนแล้วเสียหัวใจ</li><li>⏰ เพิ่มเวลา 🧲 ดูดผลไม้ ❤️ เพิ่มหัวใจ</li><li>เก็บต่อเนื่องได้คอมโบคูณสูงสุด 5 เท่า</li><li>🔥 คอมโบครบทุก 15 เข้าโหมดคลั่ง ทุบหินได้</li></ul>${rival?'<p>⚔️ เพื่อนท้าไว้ '+rival+' คะแนน</p>':''}${best?'<p>สถิติของคุณ '+best+'</p>':''}`,'เริ่มเก็บ',start);
+<ul><li>🥭🍌 10 แต้ม 🍉 20 แต้ม ⭐ 100 แต้ม</li><li>🪨 หลบให้ดี โดนแล้วเสียหัวใจ</li><li>⏰ เพิ่มเวลา 🧲 ดูดผลไม้ ❤️ เพิ่มหัวใจ</li><li>เก็บต่อเนื่องได้คอมโบคูณสูงสุด 5 เท่า</li><li>🌀 ทุก 10,000 แต้มมีเหตุการณ์ป่วน และ 15,000 แต้มขึ้นไปมีของแปลก</li><li>🔥 คอมโบครบทุก 15 เข้าโหมดคลั่ง ทุบหินได้</li></ul>${rival?'<p>⚔️ เพื่อนท้าไว้ '+rival+' คะแนน</p>':''}${best?'<p>สถิติของคุณ '+best+'</p>':''}`,'เริ่มเก็บ',start);
 boardButton();
 requestAnimationFrame(loop);
 </script>
