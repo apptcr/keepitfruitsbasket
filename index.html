@@ -54,14 +54,17 @@ input{font:inherit;width:100%;padding:.4em;margin:.5em 0;border-radius:10px;bord
 </div>
 </main>
 <script>
+(()=>{
+'use strict';
 const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
 let W,H,state='menu',items,pops,x,score,hp,time,elapsed,combo,spawn,magnet,level,banner,bannerT,caught,maxCombo,keys={},mute=false,ac;
-let cur=[],pairs=[],evT=0,nextEv=10000,hard=false,haunted=false,hauntT=0,inv=0;
+let pauses=3,cur=[],pairs=[],evT=0,nextEv=10000,hard=false,haunted=false,hauntT=0,inv=0;
 const EVENTS=['🌪️ พายุเข้า ผลไม้ปลิว','🌑 ไฟดับทั้งสวน','🙃 ตะกร้าเมา ลากกลับด้าน','🍉 ฝนแตงโม','🐜 ตะกร้าหดจิ๋ว','🌋 แผ่นดินไหว','🫥 ผลไม้ล่องหน','🏓 ผลไม้เด้งดึ๋ง','✨ ผลไม้วาร์ป','⚡ เร่งความเร็ว'];
 const isBad=t=>t==='🪨'||t==='💣',active=k=>cur.includes(k)&&evT>0&&evT<12;
 let tx=0,drag=null,bg=null;const cache={};
 let fever=0,shake=0,bits=[];
-const rival=Math.max(0,Math.floor(+new URLSearchParams(location.search).get('beat'))||0);
+const sign=n=>[...('mango'+n)].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,7).toString(36);
+const q=new URLSearchParams(location.search),rival=q.get('k')===sign(q.get('beat'))?Math.max(0,Math.floor(+q.get('beat'))||0):0;
 let best=0;try{best=+localStorage.getItem('mangoBest')||0}catch(e){}
 
 function resize(){
@@ -89,11 +92,11 @@ function panel(html,label,fn){
 
 function start(){
  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
- items=[];pops=[];x=tx=W/2;drag=null;score=0;hp=3;time=180;elapsed=0;combo=0;maxCombo=0;caught=0;spawn=0;magnet=0;level=1;fever=0;shake=0;bits=[];cur=[];evT=0;pairs=[];EVENTS.forEach((a,i)=>{for(let j=i+1;j<EVENTS.length;j++)if(i!==1||j!==6)pairs.push([i,j])});nextEv=10000;hard=false;haunted=false;hauntT=0;inv=0;
+ items=[];pops=[];x=tx=W/2;drag=null;score=0;hp=3;time=180;elapsed=0;combo=0;maxCombo=0;caught=0;spawn=0;magnet=0;level=1;fever=0;shake=0;bits=[];cur=[];evT=0;pairs=[];EVENTS.forEach((a,i)=>{for(let j=i+1;j<EVENTS.length;j++)if(i!==1||j!==6)pairs.push([i,j])});nextEv=10000;hard=false;haunted=false;hauntT=0;inv=0;pauses=3;
  say('ด่าน 1 เริ่มเก็บเลย');resume();
 }
 function resume(){state='play';$('panel').hidden=true}
-function pause(){if(state!=='play')return;state='pause';panel('<h1>พักก่อน</h1><p>กินน้ำสักแก้ว แล้วเก็บต่อ</p>','เล่นต่อ',resume)}
+function pause(auto){if(state!=='play')return;if(auto!==true){if(pauses<=0){say('หยุดพักครบ 3 ครั้งแล้ว');return}pauses--}state='pause';panel('<h1>พักก่อน</h1><p>กินน้ำสักแก้ว แล้วเก็บต่อ</p>','เล่นต่อ',resume)}
 function say(t){banner=t;bannerT=2}
 
 function add(){
@@ -178,7 +181,7 @@ function share(rank){
  k.fillStyle=gr;k.fillRect(0,0,1080,1080);k.textAlign='center';k.fillStyle='#fffdf3';
  k.beginPath();k.arc(540,540,440,0,7);k.fill();k.fillStyle='#1f3b2d';
  [['🥭',130,260],['สวนมะม่วงยามเย็น',60,360],[score,220,600],[rank,64,720],['คอมโบสูงสุด '+maxCombo,46,810],['กล้าแข่งไหม?',54,900]].forEach(([t,z,y])=>{k.font='600 '+z+'px Mitr,sans-serif';k.fillText(t,540,y)});
- const url=location.href.split(/[?#]/)[0]+'?beat='+score,msg='ฉันได้ '+score+' คะแนน '+rank+' มาแซงให้ได้สิ';
+ const url=location.href.split(/[?#]/)[0]+'?beat='+score+'&k='+sign(score),msg='ฉันได้ '+score+' คะแนน '+rank+' มาแซงให้ได้สิ';
  c.toBlob(async b=>{
   const f=new File([b],'mango-score.png',{type:'image/png'}),d={files:[f],text:msg+' '+url};
   try{if(navigator.canShare&&navigator.canShare(d)){await navigator.share(d);return}}catch(e){if(e.name==='AbortError')return}
@@ -202,7 +205,7 @@ async function board(data){
   const res=await fetch(API,data?{method:'POST',body:JSON.stringify(data)}:undefined),r=await res.json();
   if(!Array.isArray(r.top))throw 0;
   r.top.forEach(([n,p])=>{const li=document.createElement('li');li.textContent=n+'  '+p+' คะแนน';$('list').append(li)});
-  $('msg').textContent=r.exists!==undefined?'เครื่องนี้เคยบันทึกชื่อ '+data.name+' ไว้ '+r.exists+' คะแนน จะบันทึกทับด้วย '+data.score+' คะแนนไหม':r.saved?'บันทึกแล้ว ได้อันดับที่ '+r.saved:r.top.length?'':'ยังไม่มีคะแนน มาเป็นคนแรกกัน';
+  $('msg').textContent=r.taken?'ชื่อนี้มีคนใช้แล้ว ลองชื่ออื่น':r.wait?'ส่งถี่เกินไป รอสักครู่แล้วลองใหม่':r.error?'บันทึกคะแนนนี้ไม่ได้':r.exists!==undefined?'เครื่องนี้เคยบันทึกชื่อ '+data.name+' ไว้ '+r.exists+' คะแนน จะบันทึกทับด้วย '+data.score+' คะแนนไหม':r.saved?'บันทึกแล้ว ได้อันดับที่ '+r.saved:r.top.length?'':'ยังไม่มีคะแนน มาเป็นคนแรกกัน';
   return r;
  }catch(e){$('msg').textContent='เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง'}
 }
@@ -255,7 +258,7 @@ function draw(dt){
  if(fever>0){g.fillStyle='#ff3d8144';g.fillRect(0,0,W,H)}
  if(state==='menu')return;
  g.save();if(shake>0){shake-=dt;g.translate(Math.random()*12-6,Math.random()*12-6)}
- items.forEach(i=>{if(!active(6)||i.y>H*.55)emoji(i.t,i.x,i.y,36)});
+ if(state!=='pause')items.forEach(i=>{if(!active(6)||i.y>H*.55)emoji(i.t,i.x,i.y,36)});
  if(inv<=0||Math.floor(inv*8)%2)emoji('🧺',x,H-50,active(4)?38:64);
  if(active(1)){const d=g.createRadialGradient(x,H-50,60,x,H-50,H*.5);d.addColorStop(0,'#0000');d.addColorStop(1,'#000f');g.fillStyle=d;g.fillRect(-10,-10,W+20,H+20)}
  if(hard){g.fillStyle='#3a006633';g.fillRect(0,0,W,H);emoji('👻',W/2+Math.sin(elapsed)*W*.4,H*.5,40)}
@@ -279,8 +282,8 @@ cv.onpointermove=e=>{if(!drag||e.pointerId!==drag.id||state!=='play')return;tx=M
 cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=e=>{if(drag&&e.pointerId===drag.id)drag=null};
 onkeydown=e=>{keys[e.key]=1;if(e.key==='p'||e.key==='Escape')state==='pause'?resume():pause()};
 onkeyup=e=>keys[e.key]=0;
-document.onvisibilitychange=()=>{if(document.hidden)pause()};
-$('pz').onclick=pause;
+document.onvisibilitychange=()=>{if(document.hidden)pause(true)};
+$('pz').onclick=()=>pause();
 $('snd').onclick=()=>{mute=!mute;$('snd').textContent=mute?'🔇':'🔊'};
 
 resize();
@@ -288,6 +291,7 @@ panel(`<h1>สวนมะม่วงยามเย็น</h1><p>วางน�
 <ul><li>🥭🍌 10 แต้ม 🍉 20 แต้ม ⭐ 100 แต้ม</li><li>🪨 หลบให้ดี โดนแล้วเสียหัวใจ</li><li>⏰ เพิ่มเวลา 🧲 ดูดผลไม้ ❤️ เพิ่มหัวใจ</li><li>เก็บต่อเนื่องได้คอมโบคูณสูงสุด 5 เท่า</li><li>🌀 ทุก 10,000 แต้มมีเหตุการณ์ป่วน และ 15,000 แต้มขึ้นไปมีของแปลก</li><li>🔥 คอมโบครบทุก 15 เข้าโหมดคลั่ง ทุบหินได้</li></ul>${rival?'<p>⚔️ เพื่อนท้าไว้ '+rival+' คะแนน</p>':''}${best?'<p>สถิติของคุณ '+best+'</p>':''}`,'เริ่มเก็บ',start);
 boardButton();
 requestAnimationFrame(loop);
+})();
 </script>
 </body>
 </html>
