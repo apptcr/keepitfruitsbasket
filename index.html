@@ -26,17 +26,31 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 #box h1{font-size:28px}
 #box ul{list-style:none;text-align:left;margin:10px 0}
 [hidden]{display:none!important}
+@media(pointer:coarse) and (orientation:portrait){
+main{max-width:none}
+header{font-size:3.6vw;gap:1vw;padding:2vw 3vw}
+header button{font-size:1em;padding:.4em .6em}
+#box{font-size:4.2vw;max-width:88vw;padding:1.2em}
+#box h1{font-size:1.7em}
+#box button{font-size:1.1em;padding:.5em .9em}
+}
+#lb{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;background:#000a;padding:16px}
+#lb>div{background:var(--card);border-radius:24px;padding:1.2em;width:100%;max-height:100%;overflow:auto;text-align:center;line-height:1.9}
+#lb ol{text-align:left;padding-left:2em;margin:.5em 0}
+input{font:inherit;width:100%;padding:.4em;margin:.5em 0;border-radius:10px;border:2px solid var(--btn);text-align:center;user-select:text}
+@media(pointer:coarse) and (orientation:portrait){#lb{font-size:4.2vw}#lb button{font-size:1em}}
 </style>
 </head>
 <body>
 <main>
 <header>
 <span>คะแนน <b id="sc">0</b></span><span id="hp">❤️❤️❤️</span><span>⏳ <b id="tm">3:00</b></span>
-<span><button id="snd" aria-label="เปิดปิดเสียง">🔊</button> <button id="pz" aria-label="หยุดพัก">⏸</button></span>
+<span><button id="rank" aria-label="ดูอันดับ">🏆</button> <button id="snd" aria-label="เปิดปิดเสียง">🔊</button> <button id="pz" aria-label="หยุดพัก">⏸</button></span>
 </header>
 <div id="stage">
 <canvas id="c"></canvas>
 <div id="panel"><div id="box"></div></div>
+<div id="lb" hidden><div><h2>อันดับสูงสุด</h2><ol id="list"></ol><p id="msg"></p><p id="ask" hidden><button id="over">บันทึกทับ</button> <button id="add">เพิ่มรายการใหม่</button></p><button id="close">ปิด</button></div></div>
 </div>
 </main>
 <script>
@@ -47,7 +61,13 @@ let fever=0,shake=0,bits=[];
 const rival=Math.max(0,Math.floor(+new URLSearchParams(location.search).get('beat'))||0);
 let best=0;try{best=+localStorage.getItem('mangoBest')||0}catch(e){}
 
-function resize(){const r=cv.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,1.5),old=W;W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);x=old?x*W/old:W/2;tx=x;bg=null;for(const k in cache)delete cache[k]}
+function resize(){
+ const r=cv.getBoundingClientRect();if(!r.width||!r.height)return;
+ W=390;H=W*r.height/r.width;
+ cv.width=Math.round(Math.min(r.width*(devicePixelRatio||1),720));cv.height=Math.round(cv.width*r.height/r.width);
+ g.setTransform(cv.width/W,0,0,cv.width/W,0,0);
+ if(x===undefined)x=tx=W/2;bg=null;for(const k in cache)delete cache[k];
+}
 new ResizeObserver(resize).observe($('stage'));
 
 function beep(f,len=.1,type='triangle'){
@@ -133,6 +153,7 @@ function end(){
  if(rival)$('box').insertAdjacentHTML('afterbegin','<p>'+(score>rival?'🎉 ชนะเพื่อนแล้ว':'ยังแพ้เพื่อนอยู่ '+(rival-score)+' แต้ม')+'</p>');
  $('box').insertAdjacentHTML('beforeend',' <button id="sh">อวดคะแนน</button>');
  $('sh').onclick=()=>share(rank);
+ boardButton();submitForm();
 }
 
 function share(rank){
@@ -150,6 +171,51 @@ function share(rank){
   try{await navigator.clipboard.writeText(msg+' '+url);$('sh').textContent='บันทึกรูป + คัดลอกลิงก์แล้ว'}catch(e){$('sh').textContent='บันทึกรูปแล้ว'}
  });
 }
+
+// วาง URL ของ Apps Script (ลงท้ายด้วย /exec) ไว้ระหว่างเครื่องหมายคำพูด
+const API='https://script.google.com/macros/s/AKfycbxdLyF_2uY-j7N_G2KwBVP7acacynCj4jbImR7O82bAjGlQKyolPzdN1PLDMMO_1PQL/exec';
+function device(){
+ try{let d=localStorage.getItem('mangoDevice');
+  if(!d){d=Date.now().toString(36)+Math.random().toString(36).slice(2,12);localStorage.setItem('mangoDevice',d)}
+  return d}catch(e){return window.tempId=window.tempId||'t'+Math.random().toString(36).slice(2,12)}
+}
+async function board(data){
+ $('lb').hidden=false;$('ask').hidden=true;$('list').textContent='';
+ if(!API){$('msg').textContent='ยังไม่ได้เชื่อมต่อ Google Sheet';return}
+ $('msg').textContent='กำลังโหลด…';
+ try{
+  const res=await fetch(API,data?{method:'POST',body:JSON.stringify(data)}:undefined),r=await res.json();
+  if(!Array.isArray(r.top))throw 0;
+  r.top.forEach(([n,p])=>{const li=document.createElement('li');li.textContent=n+'  '+p+' คะแนน';$('list').append(li)});
+  $('msg').textContent=r.exists!==undefined?'เครื่องนี้เคยบันทึกชื่อ '+data.name+' ไว้ '+r.exists+' คะแนน จะบันทึกทับด้วย '+data.score+' คะแนนไหม':r.saved?'บันทึกแล้ว ได้อันดับที่ '+r.saved:r.top.length?'':'ยังไม่มีคะแนน มาเป็นคนแรกกัน';
+  return r;
+ }catch(e){$('msg').textContent='เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง'}
+}
+function boardButton(){
+ $('box').insertAdjacentHTML('beforeend',' <button id="top">ดูอันดับ</button>');
+ $('top').onclick=()=>board();
+}
+function submitForm(){
+ if(score<=0)return;
+ $('box').insertAdjacentHTML('beforeend','<input id="nm" maxlength="12" placeholder="ชื่อผู้เล่น"><button id="send">บันทึกคะแนน</button>');
+ try{$('nm').value=localStorage.getItem('mangoName')||''}catch(e){}
+ const final=score,btn=$('send');
+ async function send(name,mode){
+  btn.disabled=true;$('ask').hidden=true;
+  const r=await board({name,score:final,device:device(),mode});
+  if(r&&r.saved){btn.textContent='บันทึกแล้ว';return}
+  btn.disabled=false;
+  if(r&&r.exists!==undefined){$('ask').hidden=false;$('over').onclick=()=>send(name,'over');$('add').onclick=()=>send(name,'new')}
+ }
+ btn.onclick=()=>{
+  const name=$('nm').value.replace(/[^\u0E00-\u0E7Fa-zA-Z0-9 _]/g,'').trim();
+  if(!name){$('nm').value='';$('nm').focus();return}
+  try{localStorage.setItem('mangoName',name)}catch(e){}
+  send(name);
+ };
+}
+$('rank').onclick=()=>{pause();board()};
+$('close').onclick=()=>$('lb').hidden=true;
 
 function emoji(t,px,py,z){
  let c=cache[t+z];
@@ -183,7 +249,7 @@ function draw(dt){
  pops=pops.filter(p=>{if(state==='play'){p.life-=dt;p.y-=40*dt}text(p.t,Math.max(60,Math.min(W-60,p.x)),p.y,18);return p.life>0});
  if(combo>=8)text('คอมโบ '+combo+'  ×'+Math.min(1+(combo/8|0),5),W/2,90,20);
  if(bannerT>0){if(state==='play')bannerT-=dt;text(banner,W/2,H*.35,24)}
- put('sc',score);put('hp','❤️'.repeat(Math.max(0,hp)));
+ put('sc',score);put('hp','❤️×'+Math.max(0,hp));
  const s=Math.ceil(time);put('tm',(s/60|0)+':'+String(s%60).padStart(2,'0'));
 }
 
@@ -192,7 +258,7 @@ let last=0;
 function loop(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(state==='play')update(dt);draw(dt);requestAnimationFrame(loop)}
 
 cv.onpointerdown=e=>{if(drag)return;drag={id:e.pointerId,px:e.clientX};cv.setPointerCapture(e.pointerId)};
-cv.onpointermove=e=>{if(!drag||e.pointerId!==drag.id||state!=='play')return;tx=Math.max(34,Math.min(W-34,tx+(e.clientX-drag.px)*1.2));drag.px=e.clientX};
+cv.onpointermove=e=>{if(!drag||e.pointerId!==drag.id||state!=='play')return;tx=Math.max(34,Math.min(W-34,tx+(e.clientX-drag.px)*1.2*W/cv.clientWidth));drag.px=e.clientX};
 cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=e=>{if(drag&&e.pointerId===drag.id)drag=null};
 onkeydown=e=>{keys[e.key]=1;if(e.key==='p'||e.key==='Escape')state==='pause'?resume():pause()};
 onkeyup=e=>keys[e.key]=0;
@@ -203,6 +269,7 @@ $('snd').onclick=()=>{mute=!mute;$('snd').textContent=mute?'🔇':'🔊'};
 resize();
 panel(`<h1>สวนมะม่วงยามเย็น</h1><p>วางนิ้วตรงไหนก็ได้แล้วลากเพื่อเลื่อนตะกร้า (คอมกดเมาส์ค้างแล้วลาก หรือกด ← →)</p>
 <ul><li>🥭🍌 10 แต้ม 🍉 20 แต้ม ⭐ 100 แต้ม</li><li>🪨 หลบให้ดี โดนแล้วเสียหัวใจ</li><li>⏰ เพิ่มเวลา 🧲 ดูดผลไม้ ❤️ เพิ่มหัวใจ</li><li>เก็บต่อเนื่องได้คอมโบคูณสูงสุด 5 เท่า</li><li>🔥 คอมโบครบทุก 15 เข้าโหมดคลั่ง ทุบหินได้</li></ul>${rival?'<p>⚔️ เพื่อนท้าไว้ '+rival+' คะแนน</p>':''}${best?'<p>สถิติของคุณ '+best+'</p>':''}`,'เริ่มเก็บ',start);
+boardButton();
 requestAnimationFrame(loop);
 </script>
 </body>
