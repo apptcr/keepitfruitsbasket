@@ -131,7 +131,7 @@ function update(dt){
  if(L>level){level=L;say('ด่าน '+level+' ผลไม้ตกเร็วขึ้น');beep(880,.4)}
  tx+=((keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0))*W*1.3*dt;
  tx=Math.max(34,Math.min(W-34,tx));
- const step=W*1.8*dt;x+=Math.max(-step,Math.min(step,tx-x));
+ x=tx;
  if((spawn-=dt)<=0){add();spawn=Math.max(.32,.8-level*.06)}
  const by=H-55;
  items=items.filter(i=>{
@@ -258,7 +258,7 @@ let last=0;
 function loop(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(state==='play')update(dt);draw(dt);requestAnimationFrame(loop)}
 
 cv.onpointerdown=e=>{if(drag)return;drag={id:e.pointerId,px:e.clientX};cv.setPointerCapture(e.pointerId)};
-cv.onpointermove=e=>{if(!drag||e.pointerId!==drag.id||state!=='play')return;tx=Math.max(34,Math.min(W-34,tx+(e.clientX-drag.px)*1.2*W/cv.clientWidth));drag.px=e.clientX};
+cv.onpointermove=e=>{if(!drag||e.pointerId!==drag.id||state!=='play')return;tx=Math.max(34,Math.min(W-34,tx+(e.clientX-drag.px)*1.5*W/cv.clientWidth));x=tx;drag.px=e.clientX};
 cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=e=>{if(drag&&e.pointerId===drag.id)drag=null};
 onkeydown=e=>{keys[e.key]=1;if(e.key==='p'||e.key==='Escape')state==='pause'?resume():pause()};
 onkeyup=e=>keys[e.key]=0;
