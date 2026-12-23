@@ -58,7 +58,7 @@ input{font:inherit;width:100%;padding:.4em;margin:.5em 0;border-radius:10px;bord
 'use strict';
 const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
 let W,H,state='menu',items,pops,x,score,hp,time,elapsed,combo,spawn,magnet,level,banner,bannerT,caught,maxCombo,keys={},mute=false,ac;
-let clockAt=20,pauses=3,cur=[],pairs=[],evT=0,nextEv=10000,hard=false,haunted=false,hauntT=0,inv=0;
+let waveAt=15,wave=0,clockAt=20,pauses=3,cur=[],pairs=[],evT=0,nextEv=10000,hard=false,haunted=false,hauntT=0,inv=0;
 const EVENTS=['🌪️ พายุเข้า ผลไม้ปลิว','🌑 ไฟดับทั้งสวน','🙃 ตะกร้าเมา ลากกลับด้าน','🍉 ฝนแตงโม','🐜 ตะกร้าหดจิ๋ว','🌋 แผ่นดินไหว','🫥 ผลไม้ล่องหน','🏓 ผลไม้เด้งดึ๋ง','✨ ผลไม้วาร์ป','⚡ เร่งความเร็ว'];
 const isBad=t=>t==='🪨'||t==='💣',active=k=>cur.includes(k)&&evT>0&&evT<12;
 let tx=0,drag=null,bg=null;const cache={};
@@ -92,7 +92,7 @@ function panel(html,label,fn){
 
 function start(){
  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
- items=[];pops=[];x=tx=W/2;drag=null;score=0;hp=3;time=180;elapsed=0;combo=0;maxCombo=0;caught=0;spawn=0;magnet=0;level=1;fever=0;shake=0;bits=[];cur=[];evT=0;pairs=[];EVENTS.forEach((a,i)=>{for(let j=i+1;j<EVENTS.length;j++)if(i!==1||j!==6)pairs.push([i,j])});nextEv=10000;hard=false;haunted=false;hauntT=0;inv=0;pauses=3;clockAt=20;
+ items=[];pops=[];x=tx=W/2;drag=null;score=0;hp=3;time=180;elapsed=0;combo=0;maxCombo=0;caught=0;spawn=0;magnet=0;level=1;fever=0;shake=0;bits=[];cur=[];evT=0;pairs=[];EVENTS.forEach((a,i)=>{for(let j=i+1;j<EVENTS.length;j++)if(i!==1||j!==6)pairs.push([i,j])});nextEv=10000;hard=false;haunted=false;hauntT=0;inv=0;pauses=3;clockAt=20;waveAt=15;wave=0;
  say('ด่าน 1 เริ่มเก็บเลย');resume();
 }
 function resume(){state='play';$('panel').hidden=true}
@@ -113,6 +113,13 @@ function add(){
  items.push({t,p:Math.random()*7,x:24+Math.random()*(W-48),y:-30,v:H*(.24+Math.min(level,6)*.035)*(.85+Math.random()*.3)});
 }
 
+// ท่าชุดเรียงลำดับตายตัว คนเล่นจำและรับมือได้
+function pattern(){
+ const n=wave++,lane=k=>W*(k+.5)/5,v=H*.36,put=(t,k,y)=>items.push({t,p:0,x:lane(k),y,v});
+ if(n%2===0)for(let k=0;k<5;k++)put('🥭',n%4?4-k:k,-30-k*v*.3);
+ else{const gap=[1,3,0,4,2][(n>>1)%5];for(let k=0;k<5;k++)put(k===gap?'⭐':'🪨',k,-30)}
+}
+
 function pop(t,px,py){pops.push({t,x:px,y:py,life:1})}
 
 function burst(px,py,c){for(let n=0;n<6&&bits.length<40;n++)bits.push({x:px,y:py,dx:(Math.random()-.5)*260,dy:-Math.random()*220,c,life:.7})}
@@ -124,10 +131,11 @@ function take(i){
  caught++;combo++;maxCombo=Math.max(maxCombo,combo);
  const mul=Math.min(1+(combo/8|0),5);
  let p={'🥭':10,'🍌':10,'🍉':20,'⭐':100}[i.t]||5,msg='';
- if(i.t==='⏰'){const sec=Math.random()<.3?15+(Math.random()*6|0):10+(Math.random()*5|0);time+=sec;msg=' +'+sec+' วินาที'}
+ if(i.t==='⏰'){const sec=elapsed>=420?5:Math.random()<(time<=20?.6:.3)?15+(Math.random()*6|0):10+(Math.random()*5|0);time=Math.min(180,time+sec);msg=' +'+sec+' วินาที'}
  if(i.t==='🧲'){magnet=7;msg=' แม่เหล็ก!'}
  if(i.t==='❤️'){hp=Math.min(5,hp+1);msg=' หัวใจ'}
- if(combo%15===0){fever=6;say('โหมดคลั่ง! แต้มคูณสอง');beep(1200,.5)}
+ if(combo%40===0){time=Math.min(180,time+30);hp=Math.min(5,hp+1);say('👑 เซียน! +30 วินาที +หัวใจ')}
+ else if(combo%15===0){fever=6;say('โหมดคลั่ง! แต้มคูณสอง');beep(1200,.5)}
  if(fever>0)p*=2;
  score+=p*mul;pop('+'+p*mul+msg,i.x,i.y);
  beep(440+Math.min(combo,20)*30);
@@ -145,6 +153,7 @@ function update(dt){
  tx=Math.max(34,Math.min(W-34,tx));
  x=tx;
  if(elapsed>=clockAt){clockAt+=20;items.push({t:'⏰',p:0,x:40+Math.random()*(W-80),y:-30,v:H*.3})}
+ if(elapsed>=waveAt){waveAt+=15;pattern();spawn=2.2}
  if((spawn-=dt)<=0){add();spawn=Math.max(.42,.8-level*.06)*(hard?.7:haunted?.85:1)*(active(3)?.5:1)}
  if(active(5))shake=.1;
  const by=H-55;
@@ -289,7 +298,7 @@ $('snd').onclick=()=>{mute=!mute;$('snd').textContent=mute?'🔇':'🔊'};
 
 resize();
 panel(`<h1>สวนมะม่วงยามเย็น</h1><p>วางนิ้วตรงไหนก็ได้แล้วลากเพื่อเลื่อนตะกร้า (คอมกดเมาส์ค้างแล้วลาก หรือกด ← →)</p>
-<ul><li>🥭🍌 10 แต้ม 🍉 20 แต้ม ⭐ 100 แต้ม</li><li>🪨 หลบให้ดี โดนแล้วเสียหัวใจ</li><li>⏰ ตกทุก 20 วินาที เก็บได้เวลาเพิ่ม 10–20 วินาที 🧲 ดูดผลไม้ ❤️ เพิ่มหัวใจ</li><li>เก็บต่อเนื่องได้คอมโบคูณสูงสุด 5 เท่า</li><li>🌀 ทุก 10,000 แต้มมีเหตุการณ์ป่วน และ 15,000 แต้มขึ้นไปมีของแปลก</li><li>🔥 คอมโบครบทุก 15 เข้าโหมดคลั่ง ทุบหินได้</li></ul>${rival?'<p>⚔️ เพื่อนท้าไว้ '+rival+' คะแนน</p>':''}${best?'<p>สถิติของคุณ '+best+'</p>':''}`,'เริ่มเก็บ',start);
+<ul><li>🥭🍌 10 แต้ม 🍉 20 แต้ม ⭐ 100 แต้ม</li><li>🪨 หลบให้ดี โดนแล้วเสียหัวใจ</li><li>⏰ ตกทุก 20 วินาที เก็บได้เวลาเพิ่ม</li><li>👑 คอมโบครบทุก 40 ได้ 30 วินาทีกับ 1 หัวใจ 🧲 ดูดผลไม้ ❤️ เพิ่มหัวใจ สูงสุด 5 ดวง</li><li>🔥 คอมโบครบทุก 15 เข้าโหมดคลั่ง ทุบหินได้</li></ul>${rival?'<p>⚔️ เพื่อนท้าไว้ '+rival+' คะแนน</p>':''}${best?'<p>สถิติของคุณ '+best+'</p>':''}`,'เริ่มเก็บ',start);
 boardButton();
 requestAnimationFrame(loop);
 })();
